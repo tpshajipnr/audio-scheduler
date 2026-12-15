@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Audio Scheduler</title>
+<style>
+:root{--bg:#f3f1ec;--card:#fff;--ink:#1d2330;--muted:#6b7385;--line:#dcd8cf;--accent:#1f4fd8;--accent-ink:#fff;--ok:#1a7f4b;--warn:#b4341f;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171f;--card:#1d222d;--ink:#eceef3;--muted:#98a0b3;--line:#323a4a;--accent:#7fa2ff;--accent-ink:#0f1626;--ok:#58d08e;--warn:#ff8b78;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14171f;--card:#1d222d;--ink:#eceef3;--muted:#98a0b3;--line:#323a4a;--accent:#7fa2ff;--accent-ink:#0f1626;--ok:#58d08e;--warn:#ff8b78;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",system-ui,sans-serif;line-height:1.5}
+main{max-width:560px;margin:0 auto;padding:28px 18px 130px}
+.clockbox{background:linear-gradient(160deg,#0f1b3d,#16295a);border-radius:14px;padding:18px 16px 16px;text-align:center;margin-bottom:22px;box-shadow:0 4px 14px rgba(15,27,61,.3)}
+.cl{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#9db4ee}
+.clock{font-family:"Courier New",monospace;font-size:clamp(44px,14vw,72px);font-weight:700;letter-spacing:.04em;margin:4px 0;color:#eaf1ff;font-variant-numeric:tabular-nums;text-shadow:0 0 14px rgba(96,165,250,.45)}
+.date{color:#b9c9f2;margin:0;font-size:15px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:18px}
+h2{font-size:17px;margin:0 0 12px}
+label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
+.tsel{display:flex;align-items:center;gap:6px}.tsel select{flex:1;min-width:0;font:inherit;font-size:22px;font-family:"Courier New",monospace;padding:10px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}.tsel span{font-size:22px;color:var(--muted)}
+input[type=file]{width:100%;font:inherit;font-size:14px;color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.row{display:flex;align-items:center;gap:10px}
+.check{display:flex;align-items:center;gap:8px;margin-top:14px;color:var(--ink);font-size:15px}
+.check input{width:18px;height:18px;accent-color:var(--accent)}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 14px}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600;width:100%;margin-top:16px;padding:12px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.danger{color:var(--warn)}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+li:first-child{border-top:0}
+li .t{font-family:"Courier New",monospace;font-size:22px;font-weight:700;min-width:84px}
+li .f{flex:1;min-width:120px;font-size:14px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li.done .t{color:var(--muted);text-decoration:line-through}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.tag.playing{color:var(--ok);border-color:var(--ok)}
+.empty{color:var(--muted);font-size:14px;margin:0}
+.seg{display:flex;gap:6px;margin-top:12px}.seg button{flex:1;padding:10px}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+#ttstext,.sel{width:100%;font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+#ttstext{resize:vertical}
+#ttstext:focus-visible,.sel:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0 0 0 0)}
+.filebtn{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 16px;border-radius:10px;cursor:pointer;font-weight:600;font-size:16px;color:#fff;background:linear-gradient(135deg,#2563eb,#0284c7 60%,#0369a1);box-shadow:0 3px 10px rgba(37,99,235,.35);transition:filter .15s,transform .05s;text-align:center;word-break:break-word}
+.filebtn:hover{filter:brightness(1.12)}
+.filebtn:active{transform:translateY(1px)}
+.filebtn.has{background:linear-gradient(135deg,#1e3a8a,#1d4ed8);box-shadow:0 3px 10px rgba(30,58,138,.4)}
+.filebtn .ic{font-size:20px}
+input.vh:focus-visible + .filebtn{outline:3px solid var(--accent);outline-offset:3px}
+li.editing .t{color:var(--accent)}
+li.sec{display:block;border-top:0;padding:16px 0 4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
+li.sec:first-child{padding-top:2px}
+.upm{flex:1;min-width:0}
+.upm .n{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.upm .w{display:block;font-size:13px;color:var(--muted)}
+li.dim{opacity:.55}
+li.next .t,li.nowp .t{color:var(--accent)}
+li.nowp .w{color:var(--ok);font-weight:600}
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:1000;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -2px 12px rgba(0,0,0,.12);padding-bottom:env(safe-area-inset-bottom,0px)}
+.bnav .in{max-width:560px;margin:0 auto;display:flex}
+.bnav button{flex:1;border:0;background:transparent;border-radius:0;padding:8px 4px 10px;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--muted);font-size:12px;font-weight:600;position:relative}
+.bnav .pill{width:64px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center;transition:background .2s}
+.bnav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bnav button[aria-selected="true"]{color:var(--ink)}
+.bnav button[aria-selected="true"] .pill{background:var(--accent);color:var(--accent-ink)}
+.badge{position:absolute;top:4px;left:calc(50% + 12px);min-width:18px;height:18px;border-radius:9px;background:var(--warn);color:var(--bg);font-size:11px;display:none;align-items:center;justify-content:center;padding:0 5px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;z-index:1001;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap}
+#toast.on{opacity:1}
+.cl2{flex:1;min-width:0;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--ink);font-size:15px;margin:0}
+.cl2 input{width:18px;height:18px;accent-color:var(--accent);flex:none}
+.cl2 .ctx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li .f span{display:block;overflow:hidden;text-overflow:ellipsis}
+li .f .dt{font-size:12px;color:var(--ink);margin-top:2px}
+#cancel{width:100%;margin-top:8px;padding:12px}
+#now{display:none;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;border-color:var(--ok)}
+.seek{display:flex;align-items:center;gap:10px;width:100%}.seek input{flex:1;min-width:0;accent-color:var(--ok)}.seek span{font-family:"Courier New",monospace;font-variant-numeric:tabular-nums;min-width:60px}#dur{text-align:right}
+#now.on{display:flex}
+#msg{min-height:20px;font-size:14px;color:var(--warn);margin:10px 0 0}
+#daysbox{margin-top:10px}
+input[type=date]{width:100%;font:inherit;font-size:18px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+input:disabled{opacity:.45}
+.presets{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.presets button{padding:5px 10px;font-size:13px}
+.days{display:flex;gap:6px;flex-wrap:wrap}
+.day{flex:1;min-width:44px;padding:8px 0;text-align:center;font-size:14px}
+.day[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+#daysbox.off{opacity:.45;pointer-events:none}
+.note{font-size:13px;color:var(--muted)}
+#vol{flex:1}
+#volv{min-width:44px;text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <div class="clockbox" role="timer" aria-label="Current time">
+    <div class="cl">Current time · 24-hour</div>
+    <p class="clock" id="clock">--:--:--</p>
+    <p class="date" id="todaytext"></p>
+  </div>
+
+  <div class="panel" id="now" role="status">
+    <span>Playing: <strong id="nowName"></strong></span>
+    <button class="danger" id="stop">Stop</button>
+    <div class="seek" id="seekrow"><span id="cur">0.0s</span><input type="range" id="seekbar" min="0" max="0" step="0.1" value="0" aria-label="Play position in seconds"><span id="dur">0.0s</span></div>
+  </div>
+
+  <div class="panel" data-tab="chime">
+    <h2>Announcement chime</h2>
+    <button class="primary" id="chimeplay" style="margin-top:0">🔔 Play chime</button>
+    <p class="note" id="chimeinfo" style="margin:8px 0 14px"></p>
+    <input type="file" id="chimefile" accept="audio/*" class="vh" multiple>
+    <label for="chimefile" class="filebtn" id="chimebtn"><span class="ic" aria-hidden="true">🔔</span><span>Add chime sound (mp3)</span></label>
+    <ul id="chimelist" style="margin-top:10px"></ul>
+    <p class="note">Select a chime, then press "Play chime" whenever you want to sound it. It never plays automatically. Chimes are saved in this browser.</p>
+    <h2 style="margin-top:18px">Volume</h2>
+    <div class="row">
+      <input type="range" id="vol" min="0" max="100" value="80" aria-label="Volume">
+      <span id="volv">80%</span>
+      <button id="test">Test</button>
+    </div>
+  </div>
+
+  <div class="panel" data-tab="new">
+    <h2 id="formtitle">New scheduled audio</h2>
+    <label for="hh">Play at (24-hour: hours, minutes, seconds)</label>
+    <div class="tsel" role="group" aria-label="Time, 24-hour">
+      <select id="hh" aria-label="Hours"></select><span>:</span><select id="mm" aria-label="Minutes"></select><span>:</span><select id="ss" aria-label="Seconds"></select>
+    </div>
+    <div class="seg" role="group" aria-label="Message type"><button type="button" id="mfile" aria-pressed="true">🎵 Audio file</button><button type="button" id="mtts" aria-pressed="false">🗣 Text to speech</button></div>
+    <div id="filebox">
+    <label for="file">Audio file</label>
+    <input type="file" id="file" accept="audio/*" class="vh">
+    <label for="file" class="filebtn" id="filebtn"><span class="ic" aria-hidden="true">🎵</span><span id="fname">Choose audio file</span></label>
+    <p class="note" id="filehint"></p>
+    </div>
+    <div id="ttsbox" style="display:none">
+      <label for="ttstext">Message to speak</label>
+      <textarea id="ttstext" rows="3" maxlength="500" placeholder="Happy Birthday, dear students! Wishing you a wonderful year ahead."></textarea>
+      <label for="voice">Voice</label>
+      <select id="voice" class="sel"></select>
+      <label for="rate">Speed <span id="ratev">1.0×</span></label>
+      <input type="range" id="rate" min="0.5" max="1.5" step="0.1" value="1" style="width:100%">
+      <button type="button" id="ttsprev" style="margin-top:10px">▶ Preview voice</button>
+    </div>
+    <label for="date">Specific date (optional, for a one-time special message)</label>
+    <input type="date" id="date">
+    <label class="check"><input type="checkbox" id="repeat"> Repeat on selected days</label>
+    <div id="daysbox">
+      <div class="presets"><button type="button" data-p="all">Every day</button><button type="button" data-p="wk">Weekdays only</button><button type="button" data-p="we">Weekends only</button></div>
+      <div class="days" id="days" role="group" aria-label="Days of the week"></div>
+    </div>
+    <button class="primary" id="add">Add to schedule</button>
+    <button id="cancel" style="display:none">Cancel editing</button>
+    <p id="msg"></p>
+  </div>
+
+  <div class="panel" data-tab="schedule">
+    <h2>Schedule</h2>
+    <ul id="list"></ul>
+    <p class="empty" id="empty">Nothing scheduled yet. Pick a time and a file above.</p>
+    <button id="battbtn" style="display:none;margin-top:12px;width:100%">🔋 Allow background running (battery)</button>
+  </div>
+  <div class="panel" data-tab="upcoming">
+    <h2>Upcoming today</h2>
+    <p class="note" id="upinfo" style="margin:0 0 6px"></p>
+    <ul id="uplist"></ul>
+    <p class="empty" id="upempty">No announcements scheduled for today.</p>
+  </div>
+  <p class="note" id="note" data-tab="schedule">Your schedule and volume are saved in this browser. Keep this tab open so audio can play at the set time.</p>
+</main>
+
+<nav class="bnav" aria-label="Main">
+  <div class="in" role="tablist">
+    <button role="tab" data-go="chime" aria-selected="true" aria-label="Announcement chime"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></span>Chime</button>
+    <button role="tab" data-go="new" aria-selected="false" aria-label="New scheduled audio"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg></span>New</button>
+    <button role="tab" data-go="schedule" aria-selected="false" aria-label="Schedule"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg></span>Schedule<span class="badge" id="navcount"></span></button>
+    <button role="tab" data-go="upcoming" aria-selected="false" aria-label="Upcoming schedule"><span class="pill"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>Upcoming</button>
+  </div>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  var items = [];
+  var audio = new Audio();
+  var NATIVE = !!window.Android;
+  var $ = function(id){ return document.getElementById(id); };
+  var pad = function(n){ return String(n).padStart(2,"0"); };
+  var today = function(){ var d=new Date(); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); };
+
+  // ---------- storage (IndexedDB for files, localStorage for volume) ----------
+  var dbp = null;
+  function db(){
+    if(dbp) return dbp;
+    dbp = new Promise(function(res, rej){
+      try{
+        var r = indexedDB.open("audio-scheduler", 2);
+        r.onupgradeneeded = function(){ var d = r.result; if(!d.objectStoreNames.contains("items")) d.createObjectStore("items", {keyPath:"id"}); if(!d.objectStoreNames.contains("chimes")) d.createObjectStore("chimes", {keyPath:"id"}); };
+        r.onsuccess = function(){ res(r.result); };
+        r.onerror = function(){ rej(r.error); };
+      }catch(e){ rej(e); }
+    });
+    return dbp;
+  }
+  function tx(mode, fn){
+    return db().then(function(d){
+      return new Promise(function(res, rej){
+        var t = d.transaction("items", mode), s = t.objectStore("items"), out = fn(s);
+        t.oncomplete = function(){ res(out && out.result); };
+        t.onerror = function(){ rej(t.error); };
+      });
+    });
+  }
+  function nativeSave(it){
+    var meta = {id:it.id, kind:it.kind || "file", text:it.text || "", voice:it.voice || "", rate:it.rate || 1, time:it.time, name:it.name,
+                repeat:!!it.repeat, days:it.days || null, date:it.date || "", played:!!it.played, lastPlayed:it.lastPlayed || ""};
+    function done(){ try{ Android.saveItem(JSON.stringify(meta)); }catch(e){ storageFail(); } }
+    if(meta.kind !== "tts" && it.blob && it._new){
+      var rd = new FileReader();
+      rd.onload = function(){
+        try{ Android.saveFile(it.id, String(rd.result).split(",")[1]); it._new = false; }catch(e){ storageFail(); }
+        done();
+      };
+      rd.readAsDataURL(it.blob);
+    } else { done(); }
+    return Promise.resolve();
+  }
+  function save(it){
+    if(NATIVE) return nativeSave(it);
+    var rec = {id:it.id,kind:it.kind,text:it.text,voice:it.voice,rate:it.rate,time:it.time,name:it.name,blob:it.blob,repeat:it.repeat,days:it.days,date:it.date,lastPlayed:it.lastPlayed,played:it.played};
+    return tx("readwrite", function(s){ return s.put(rec); }).catch(storageFail);
+  }
+  function del(id){
+    if(NATIVE){ try{ Android.deleteItem(id); }catch(e){} return Promise.resolve(); } return tx("readwrite", function(s){ return s.delete(id); }).catch(storageFail); }
+  function storageFail(){ $("note").textContent = "Saving isn't available in this browser, so the schedule will be lost when you reload."; }
+
+  // ---------- clock + trigger ----------
+  function tick(){
+    var d = new Date();
+    var hms = pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds());
+    $("clock").textContent = hms;
+    $("todaytext").textContent = d.toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"});
+    items.forEach(function(it){
+      if(NATIVE || it.time !== hms) return;
+      if(it.repeat){ if((!it.days || it.days.indexOf(d.getDay()) > -1) && it.lastPlayed !== today()) play(it); }
+      else if(!it.played && (!it.date || it.date === today())) play(it);
+    });
+  }
+
+  function play(it){
+    it.played = true; it.lastPlayed = today(); save(it);
+    startItem(it);
+  }
+  function startItem(it){
+    if(items.indexOf(it) < 0) return;
+    it.played = true; it.lastPlayed = today(); save(it);
+    if(it.kind === "tts"){
+      if(!synth){ $("msg").textContent = "Text to speech isn't supported in this browser."; return; }
+      audio.pause();
+      speak(it.text, it.voice, it.rate, function(){
+        $("nowName").textContent = it.name; $("seekrow").style.display = "none";
+        $("now").classList.add("on"); items.forEach(function(i){ i.playing = (i === it); }); render();
+      }, function(){ endPlaying(); });
+      return;
+    }
+    $("seekrow").style.display = "";
+    audio.src = it.url; audio.currentTime = 0;
+    audio.play().then(function(){
+      $("nowName").textContent = it.name;
+      $("now").classList.add("on");
+      items.forEach(function(i){ i.playing = (i === it); });
+      render();
+    }).catch(function(){
+      $("msg").textContent = "The browser blocked playback. Click anywhere on the page once and keep this tab open.";
+    });
+  }
+  audio.addEventListener("ended", endPlaying);
+  var seeking = false, sb = $("seekbar");
+  function fmt(s){ return (isFinite(s) ? s : 0).toFixed(1) + "s"; }
+  function sync(){ if(seeking) return; var d = audio.duration; sb.max = isFinite(d) ? d : 0; sb.value = audio.currentTime; $("cur").textContent = fmt(audio.currentTime); $("dur").textContent = fmt(d); }
+  audio.addEventListener("timeupdate", sync); audio.addEventListener("loadedmetadata", sync);
+  sb.addEventListener("input", function(){ seeking = true; $("cur").textContent = fmt(+sb.value); });
+  sb.addEventListener("change", function(){ if(NATIVE){ try{ Android.seekTo(+sb.value); }catch(e){} } else { audio.currentTime = +sb.value; } seeking = false; sync(); });
+  function endPlaying(){
+    $("now").classList.remove("on");
+    items.forEach(function(i){ i.playing = false; });
+    render();
+  }
+  $("stop").onclick = function(){ if(NATIVE){ try{ Android.stopPlayback(); }catch(e){} } cancelChime(); audio.pause(); if(synth) synth.cancel(); endPlaying(); };
+
+  // ---------- volume ----------
+  function setVol(v, persist){
+    if(NATIVE){ try{ Android.setVolume(v); }catch(e){} }
+    audio.volume = v/100; $("volv").textContent = v+"%";
+    if(persist){ try{ localStorage.setItem("as-vol", String(v)); }catch(e){} }
+  }
+  $("vol").oninput = function(){ setVol(+this.value, true); };
+  $("test").onclick = function(){
+    // short beep so you can judge the volume
+    try{
+      var C = window.AudioContext || window.webkitAudioContext, c = new C(), o = c.createOscillator(), g = c.createGain();
+      o.frequency.value = 660; g.gain.value = +$("vol").value/100*0.5;
+      o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime+0.4);
+    }catch(e){}
+  };
+  try{ var sv = localStorage.getItem("as-vol"); if(sv!==null){ $("vol").value = sv; } }catch(e){}
+  setVol(+$("vol").value, false);
+
+  // ---------- add / remove ----------
+  var sel = [1,2,3,4,5], names = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], order = [1,2,3,4,5,6,0];
+  function drawDays(){
+    var box = $("days"); box.innerHTML = "";
+    order.forEach(function(n){
+      var b = document.createElement("button"); b.type = "button"; b.className = "day"; b.textContent = names[n];
+      b.setAttribute("aria-pressed", sel.indexOf(n) > -1 ? "true" : "false");
+      b.onclick = function(){ var i = sel.indexOf(n); if(i > -1) sel.splice(i,1); else sel.push(n); drawDays(); };
+      box.appendChild(b);
+    });
+  }
+  document.querySelectorAll(".presets button").forEach(function(b){
+    b.onclick = function(){ sel = b.dataset.p === "all" ? [0,1,2,3,4,5,6] : b.dataset.p === "wk" ? [1,2,3,4,5] : [6,0]; drawDays(); };
+  });
+  function syncRepeat(){ var hasDate = !!$("date").value; if(hasDate) $("repeat").checked = false; $("repeat").disabled = hasDate; var on = $("repeat").checked; $("date").disabled = on; $("daysbox").classList.toggle("off", !on); $("daysbox").inert = !on; }
+  $("repeat").onchange = syncRepeat; $("date").oninput = syncRepeat; drawDays(); syncRepeat();
+
+  var editing = null;
+  function enterEdit(it){
+    editing = it;
+    var p = it.time.split(":"); $("hh").value = p[0]; $("mm").value = p[1]; $("ss").value = p[2];
+    $("date").value = it.date || ""; $("repeat").checked = it.repeat; sel = it.days ? it.days.slice() : [1,2,3,4,5]; drawDays(); syncRepeat();
+    $("file").value = "";
+    setMode(it.kind || "file"); $("mfile").disabled = true; $("mtts").disabled = true;
+    if(it.kind === "tts"){ $("ttstext").value = it.text; $("voice").value = it.voice || ""; $("rate").value = it.rate || 1; $("ratev").textContent = (+$("rate").value).toFixed(1) + "×"; }
+    $("formtitle").textContent = "Edit scheduled audio";
+    $("add").textContent = "Save changes"; $("cancel").style.display = "block";
+    $("filehint").textContent = "Current file: " + it.name + ". Choose a new file only if you want to replace it.";
+    $("msg").textContent = ""; render();
+    showTab("new");
+  }
+  function exitEdit(){
+    editing = null; $("file").value = ""; $("date").value = ""; syncRepeat();
+    $("mfile").disabled = false; $("mtts").disabled = !(synth || NATIVE); $("ttstext").value = "";
+    $("formtitle").textContent = "New scheduled audio"; $("add").textContent = "Add to schedule";
+    $("cancel").style.display = "none"; $("filehint").textContent = ""; $("msg").textContent = "";
+    render();
+  }
+  $("cancel").onclick = exitEdit;
+
+  // ---------- announcement chime (your own audio files) ----------
+  var chimes = [], chimeAudio = new Audio(), chimeDone = null;
+  function tx2(store, mode, fn){
+    return db().then(function(d){
+      return new Promise(function(res, rej){
+        var t = d.transaction(store, mode), st = t.objectStore(store), out = fn(st);
+        t.oncomplete = function(){ res(out && out.result); };
+        t.onerror = function(){ rej(t.error); };
+      });
+    });
+  }
+  function chimeSel(){ try{ return localStorage.getItem("as-chime") || "none"; }catch(e){ return "none"; } }
+  function setChimeSel(v){ try{ localStorage.setItem("as-chime", v); }catch(e){} }
+  function activeChime(){ var id = chimeSel(); return chimes.filter(function(c){ return c.id === id; })[0] || null; }
+  function cancelChime(){ chimeDone = null; chimeAudio.pause(); }
+  function playChime(c, done){
+    cancelChime();
+    if(!c){ if(done) done(); return; }
+    var fin = function(){ if(chimeDone === fin){ chimeDone = null; if(done) done(); } };
+    chimeDone = fin;
+    chimeAudio.onended = fin; chimeAudio.onerror = fin;
+    chimeAudio.src = c.url; chimeAudio.currentTime = 0; chimeAudio.volume = +$("vol").value / 100;
+    chimeAudio.play().catch(fin);
+  }
+  function renderChimes(){
+    var ul = $("chimelist"); ul.innerHTML = "";
+    var sel = chimeSel();
+    function row(id, label, c){
+      var li = document.createElement("li");
+      var lb = document.createElement("label"); lb.className = "cl2";
+      var rd = document.createElement("input"); rd.type = "radio"; rd.name = "chimesel"; rd.checked = (sel === id);
+      rd.onchange = function(){ setChimeSel(id); renderChimes(); };
+      var tx = document.createElement("span"); tx.className = "ctx"; tx.textContent = label; tx.title = label;
+      lb.append(rd, tx); li.append(lb);
+      if(c){
+        var pv = document.createElement("button"); pv.textContent = "Preview";
+        pv.onclick = function(){ playChime(c); };
+        var rm = document.createElement("button"); rm.textContent = "Remove";
+        rm.setAttribute("aria-label", "Remove chime " + c.name);
+        rm.onclick = function(){
+          cancelChime();
+          if(chimeSel() === c.id) setChimeSel("none");
+          URL.revokeObjectURL(c.url);
+          tx2("chimes", "readwrite", function(st){ return st.delete(c.id); }).catch(storageFail);
+          chimes = chimes.filter(function(x){ return x.id !== c.id; });
+          renderChimes();
+        };
+        li.append(pv, rm);
+      }
+      ul.appendChild(li);
+    }
+    updChimeBtn();
+    row("none", "No chime", null);
+    chimes.forEach(function(c){ row(c.id, "\uD83D\uDD14 " + c.name, c); });
+  }
+  function updChimeBtn(){
+    var c = activeChime(), playing = !chimeAudio.paused && !chimeAudio.ended, b = $("chimeplay");
+    b.disabled = !c;
+    b.textContent = playing ? "\u23F9 Stop chime" : "\uD83D\uDD14 Play chime";
+    $("chimeinfo").textContent = c ? "Selected: " + c.name : "No chime selected. Add a chime sound and select it below.";
+  }
+  $("chimeplay").onclick = function(){
+    if(!chimeAudio.paused){ cancelChime(); updChimeBtn(); } else { playChime(activeChime()); }
+  };
+  ["play","pause","ended"].forEach(function(ev){ chimeAudio.addEventListener(ev, updChimeBtn); });
+  $("chimefile").onchange = function(){
+    var files = Array.prototype.slice.call(this.files || []);
+    files.forEach(function(f){
+      var c = {id:"c" + Date.now() + "-" + Math.random().toString(36).slice(2,6), name:f.name, blob:f, url:URL.createObjectURL(f)};
+      chimes.push(c);
+      tx2("chimes", "readwrite", function(st){ return st.put({id:c.id, name:c.name, blob:c.blob}); }).catch(storageFail);
+      if(chimeSel() === "none") setChimeSel(c.id);
+    });
+    this.value = ""; renderChimes();
+  };
+  renderChimes();
+  tx2("chimes", "readonly", function(st){ return st.getAll(); }).then(function(rows){
+    (rows || []).forEach(function(r){ r.url = URL.createObjectURL(r.blob); chimes.push(r); });
+    renderChimes();
+  }).catch(function(){});
+
+  // ---------- native Android bridge ----------
+  if(NATIVE){
+    $("note").textContent = "Announcements play at the scheduled time even when the screen is off or the app is closed.";
+    $("battbtn").style.display = "";
+    $("battbtn").onclick = function(){ try{ Android.openBatterySettings(); }catch(e){} };
+    setInterval(function(){
+      try{
+        var st = JSON.parse(Android.getState()), changed = false;
+        st.items.forEach(function(r){
+          var it = items.filter(function(x){ return x.id === r.id; })[0];
+          if(it && (it.played !== r.played || it.lastPlayed !== r.lastPlayed)){ it.played = r.played; it.lastPlayed = r.lastPlayed; changed = true; }
+        });
+        var nid = st.now ? st.now.id : null;
+        items.forEach(function(i){ var p = (i.id === nid); if(!!i.playing !== p){ i.playing = p; changed = true; } });
+        if(st.now){
+          $("nowName").textContent = st.now.name;
+          $("seekrow").style.display = st.now.dur > 0 ? "" : "none";
+          if(!seeking){ sb.max = st.now.dur; sb.value = st.now.pos; $("cur").textContent = fmt(st.now.pos); $("dur").textContent = fmt(st.now.dur); }
+          $("now").classList.add("on");
+        } else { $("now").classList.remove("on"); }
+        if(changed) render();
+      }catch(e){}
+    }, 1000);
+  }
+
+  // ---------- upcoming (time order, completed last) ----------
+  function ds(d){ return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function nextRun(it, now){
+    var p = it.time.split(":"), H = +p[0], M = +p[1], S = +p[2];
+    function at(d){ return new Date(d.getFullYear(), d.getMonth(), d.getDate(), H, M, S); }
+    if(!it.repeat){
+      if(it.played) return null;
+      if(it.date){ var q = it.date.split("-"); var dt = at(new Date(+q[0], +q[1] - 1, +q[2])); return dt > now ? dt : null; }
+      var t = at(now); if(t <= now) t = at(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)); return t;
+    }
+    var days = it.days || [0,1,2,3,4,5,6];
+    for(var n = 0; n <= 7; n++){
+      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
+      if(days.indexOf(d.getDay()) < 0) continue;
+      var x = at(d);
+      if(x <= now) continue;
+      if(ds(d) === it.lastPlayed) continue;
+      return x;
+    }
+    return null;
+  }
+  function untilText(ms){
+    var s = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    return d ? d + "d " + h + "h" : h ? h + "h " + m + "m" : m ? m + "m " + x + "s" : x + "s";
+  }
+  function whenText(dt, now){
+    var a = new Date(now.getFullYear(), now.getMonth(), now.getDate()), b = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+    var diff = Math.round((b - a) / 86400000);
+    if(diff === 0) return "Today"; if(diff === 1) return "Tomorrow";
+    return dt.toLocaleDateString(undefined, {weekday:"short", day:"numeric", month:"short"});
+  }
+  function renderUpcoming(){
+    var ul = $("uplist"); if(!ul) return;
+    var now = new Date(), up = [], done = [], playing = [];
+    items.forEach(function(it){
+      if(it.playing){ playing.push(it); return; }
+      var n = nextRun(it, now), td = ds(now);
+      if(it.lastPlayed === td){ done.push(it); }
+      else if(n && ds(n) === td){ up.push({it:it, at:n}); }
+      else if(!it.repeat && !it.played && it.date === td){ done.push(it); }
+    });
+    up.sort(function(a, b){ return a.at - b.at; });
+    done.sort(function(a, b){
+      var ka = (a.date || a.lastPlayed || "") + " " + a.time, kb = (b.date || b.lastPlayed || "") + " " + b.time;
+      return ka < kb ? 1 : ka > kb ? -1 : 0;
+    });
+    ul.innerHTML = "";
+    $("upempty").style.display = (up.length || done.length || playing.length) ? "none" : "block";
+    $("upinfo").textContent = up.length ? "Next announcement in " + untilText(up[0].at - now) : (done.length || playing.length ? "No more announcements today." : "");
+    function sec(t){ var li = document.createElement("li"); li.className = "sec"; li.textContent = t; ul.appendChild(li); }
+    function row(it, line, cls){
+      var li = document.createElement("li"); li.className = cls || "";
+      var t = document.createElement("span"); t.className = "t"; t.textContent = it.time;
+      var m = document.createElement("div"); m.className = "upm";
+      var n = document.createElement("span"); n.className = "n"; n.textContent = it.name; n.title = it.name;
+      var w = document.createElement("span"); w.className = "w"; w.textContent = line;
+      m.append(n, w); li.append(t, m); ul.appendChild(li);
+    }
+    if(playing.length){ sec("Playing now"); playing.forEach(function(it){ row(it, "Playing now", "nowp"); }); }
+    if(up.length){
+      sec("Upcoming");
+      up.forEach(function(o, i){
+        var kind = o.it.repeat ? dayLabel(o.it) : "One time";
+        row(o.it, "in " + untilText(o.at - now) + " \u00B7 " + kind, i === 0 ? "next" : "");
+      });
+    }
+    if(done.length){
+      sec("Completed");
+      done.forEach(function(it){
+        var missed = it.lastPlayed !== today();
+        var line = (missed ? "Missed" : "Completed") + (it.repeat ? " \u00B7 " + dayLabel(it) : "");
+        row(it, line, "dim");
+      });
+    }
+  }
+  setInterval(function(){
+    var b = document.querySelector('.bnav [data-go="upcoming"]');
+    if(b && b.getAttribute("aria-selected") === "true") renderUpcoming();
+  }, 1000);
+
+  // ---------- bottom navigation ----------
+  var toastT;
+  function toast(m){ var t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(function(){ t.classList.remove("on"); }, 2200); }
+  function showTab(name){
+    document.querySelectorAll("[data-tab]").forEach(function(el){ el.style.display = el.getAttribute("data-tab") === name ? "" : "none"; });
+    document.querySelectorAll(".bnav button").forEach(function(b){ b.setAttribute("aria-selected", b.getAttribute("data-go") === name ? "true" : "false"); });
+    window.scrollTo(0, 0);
+    renderUpcoming();
+    try{ sessionStorage.setItem("as-tab", name); }catch(e){}
+  }
+  document.querySelectorAll(".bnav button").forEach(function(b){ b.onclick = function(){ showTab(b.getAttribute("data-go")); }; });
+  var tab0 = "chime";
+  showTab(tab0);
+  try{ document.querySelector('.bnav [data-go="' + tab0 + '"]').focus({preventScroll:true}); }catch(e){}
+
+  // ---------- text to speech ----------
+  var synth = window.speechSynthesis, voices = [], mode = "file";
+  function loadVoices(){
+    if(!synth) return;
+    voices = synth.getVoices();
+    var s = $("voice"), cur = s.value; s.innerHTML = "";
+    var d = document.createElement("option"); d.value = ""; d.textContent = "Default voice"; s.appendChild(d);
+    voices.forEach(function(v){ var o = document.createElement("option"); o.value = v.voiceURI; o.textContent = v.name + " (" + v.lang + ")"; s.appendChild(o); });
+    if(cur) s.value = cur;
+  }
+  function speak(text, voiceURI, rate, onstart, onend){
+    var u = new SpeechSynthesisUtterance(text);
+    var v = voices.filter(function(x){ return x.voiceURI === voiceURI; })[0];
+    if(v){ u.voice = v; u.lang = v.lang; }
+    u.rate = rate || 1; u.volume = +$("vol").value / 100;
+    u.onstart = onstart || null;
+    u.onend = onend || null;
+    u.onerror = function(e){ if(e.error === "interrupted" || e.error === "canceled") return; if(onend) onend(); };
+    synth.cancel(); synth.speak(u);
+  }
+  function ttsName(t){ return "🗣 " + (t.length > 40 ? t.slice(0,40) + "…" : t); }
+  function setMode(m){
+    mode = m;
+    $("mfile").setAttribute("aria-pressed", m === "file"); $("mtts").setAttribute("aria-pressed", m === "tts");
+    $("filebox").style.display = m === "file" ? "" : "none"; $("ttsbox").style.display = m === "tts" ? "" : "none";
+  }
+  $("mfile").onclick = function(){ setMode("file"); };
+  $("mtts").onclick = function(){ setMode("tts"); };
+  $("rate").oninput = function(){ $("ratev").textContent = (+this.value).toFixed(1) + "×"; };
+  $("ttsprev").onclick = function(){
+    if(NATIVE){ Android.speak($("ttstext").value.trim() || "This is a test of the voice message.", $("voice").value, +$("rate").value); return; }
+    if(!synth) return;
+    speak($("ttstext").value.trim() || "This is a test of the voice message.", $("voice").value, +$("rate").value);
+  };
+  if(synth && !NATIVE){ loadVoices(); synth.onvoiceschanged = loadVoices; }
+  else if(!NATIVE){ $("mtts").disabled = true; $("mtts").title = "Not supported in this browser"; }
+  if(NATIVE){
+    window.onNativeVoices = function(json){
+      var arr = JSON.parse(json), sel = $("voice"), cur = sel.value; sel.innerHTML = "";
+      var d = document.createElement("option"); d.value = ""; d.textContent = "Default voice"; sel.appendChild(d);
+      arr.forEach(function(v){ var o = document.createElement("option"); o.value = v.name; o.textContent = v.name + " (" + v.lang + ")"; sel.appendChild(o); });
+      if(cur) sel.value = cur;
+    };
+    try{ Android.requestVoices(); }catch(e){}
+  }
+
+  // ---------- unique time check ----------
+  function daysOf(x){ return x.days || [0,1,2,3,4,5,6]; }
+  function dow(s){ return new Date(s + "T00:00").getDay(); }
+  function overlap(a, b){
+    if(a.repeat && b.repeat) return daysOf(a).some(function(x){ return daysOf(b).indexOf(x) > -1; });
+    if(a.repeat) return b.date ? daysOf(a).indexOf(dow(b.date)) > -1 : true;
+    if(b.repeat) return a.date ? daysOf(b).indexOf(dow(a.date)) > -1 : true;
+    if(a.date && b.date) return a.date === b.date;
+    return true;
+  }
+  function findConflict(cand, ignore){
+    return items.filter(function(it){
+      if(it === ignore || it.time !== cand.time) return false;
+      if(!it.repeat && (it.played || (it.date && it.date < today()))) return false;
+      return overlap(cand, it);
+    })[0] || null;
+  }
+  function clashMessage(){
+    var t = $("hh").value + ":" + $("mm").value + ":" + $("ss").value, rep = $("repeat").checked;
+    var c = findConflict({time:t, repeat:rep, days:rep ? sel.slice() : null, date:rep ? "" : $("date").value}, editing);
+    if(!c) return "";
+    var when = c.repeat ? " (" + dayLabel(c) + ")" : c.date ? " on " + c.date : "";
+    return "Time clash: \"" + c.name + "\" is already scheduled at " + t + when + ". Please choose a different time.";
+  }
+  function live(){ $("msg").textContent = clashMessage(); }
+  ["hh","mm","ss","date","repeat"].forEach(function(id){ $(id).addEventListener("change", live); });
+  $("date").addEventListener("input", live);
+  $("days").addEventListener("click", live);
+  document.querySelector(".presets").addEventListener("click", live);
+
+  $("add").onclick = function(){
+    var t = $("hh").value+":"+$("mm").value+":"+$("ss").value, f = $("file").files[0], msg = $("msg");
+    msg.textContent = "";
+    if(!t){ msg.textContent = "Choose a time."; return; }
+    var isTts = mode === "tts", txt = $("ttstext").value.trim();
+    if(isTts){ if(!txt){ msg.textContent = "Type the message to speak."; return; } }
+    else if(!f && !editing){ msg.textContent = "Choose an audio file."; return; }
+    if($("repeat").checked && !sel.length){ msg.textContent = "Pick at least one day."; return; }
+    if(t.length === 5) t += ":00";
+    var cm = clashMessage(); if(cm){ msg.textContent = cm; return; }
+    if(editing){
+      var e = editing;
+      if(e.playing){ audio.pause(); endPlaying(); }
+      e.time = t; e.date = $("repeat").checked ? "" : $("date").value; e.repeat = $("repeat").checked; e.days = e.repeat ? sel.slice() : null;
+      if(e.kind === "tts"){ e.text = txt; e.voice = $("voice").value; e.rate = +$("rate").value; e.name = ttsName(txt); }
+      else if(f){ URL.revokeObjectURL(e.url); e.blob = f; e._new = true; e.name = f.name; e.url = URL.createObjectURL(f); }
+      e.played = false; e.lastPlayed = "";
+      save(e); sortItems(); exitEdit(); toast("Changes saved"); showTab("schedule"); return;
+    }
+    var it = {id:Date.now()+"-"+Math.random().toString(36).slice(2,7), kind:isTts ? "tts" : "file", text:isTts ? txt : "", voice:isTts ? $("voice").value : "", rate:isTts ? +$("rate").value : 1, time:t, name:isTts ? ttsName(txt) : f.name, blob:isTts ? null : f, _new:true,
+              url:isTts ? "" : URL.createObjectURL(f), repeat:$("repeat").checked, days:$("repeat").checked ? sel.slice() : null, date:$("repeat").checked ? "" : $("date").value, played:false, lastPlayed:"", playing:false};
+    items.push(it); sortItems(); save(it); toast("Added to schedule");
+    $("file").value = "";
+    // unlock playback inside this click so the browser allows it later
+    if(isTts){ $("ttstext").value = ""; try{ var uu = new SpeechSynthesisUtterance(" "); uu.volume = 0; synth.speak(uu); }catch(err){} }
+    if(audio.paused){
+      audio.muted = true; audio.src = it.url;
+      audio.play().then(function(){ audio.pause(); audio.muted = false; }).catch(function(){ audio.muted = false; });
+    }
+    render();
+  };
+  function dayLabel(it){
+    var d = it.days; if(!d || d.length === 7) return "Daily";
+    var s = d.slice().sort().join(",");
+    if(s === "1,2,3,4,5") return "Weekdays"; if(s === "0,6") return "Weekends";
+    return order.filter(function(n){ return d.indexOf(n) > -1; }).map(function(n){ return names[n]; }).join(" ");
+  }
+  function sortItems(){ items.sort(function(a,b){ return (a.date || "") + " " + a.time < (b.date || "") + " " + b.time ? -1 : (a.date || "") + " " + a.time > (b.date || "") + " " + b.time ? 1 : 0; }); }
+
+  function syncFile(){
+    var f = $("file").files[0];
+    $("fname").textContent = f ? f.name : (editing ? "Replace audio file (optional)" : "Choose audio file");
+    $("filebtn").classList.toggle("has", !!f);
+  }
+  $("file").addEventListener("change", syncFile);
+
+  function render(){
+    syncFile();
+    var ul = $("list"); ul.innerHTML = "";
+    $("empty").style.display = items.length ? "none" : "block";
+    var nb = $("navcount"); nb.textContent = items.length; nb.style.display = items.length ? "flex" : "none";
+    items.forEach(function(it){
+      var done = !it.repeat && it.played && !it.playing;
+      var li = document.createElement("li"); if(done) li.className = "done"; if(editing === it) li.className += " editing";
+      var t = document.createElement("span"); t.className="t"; t.textContent = it.time;
+      var f = document.createElement("span"); f.className="f"; var nm = document.createElement("span"); nm.textContent = it.name; f.appendChild(nm);
+      if(it.date){ var dt = document.createElement("span"); dt.className = "dt"; dt.textContent = new Date(it.date + "T00:00").toLocaleDateString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric"}); f.appendChild(dt); }
+      f.title = it.name;
+      var tag = document.createElement("span");
+      tag.className = "tag" + (it.playing ? " playing" : "");
+      tag.textContent = it.playing ? "Playing" : it.repeat ? dayLabel(it) + (it.lastPlayed===today() ? " · played today" : "") : it.played ? "Played" : it.date && it.date < today() ? "Missed" : "Waiting";
+      var ed = document.createElement("button"); ed.textContent = "Edit";
+      ed.setAttribute("aria-label","Edit "+it.name+" at "+it.time);
+      ed.onclick = function(){ enterEdit(it); };
+      var rm = document.createElement("button"); rm.textContent = "Remove";
+      rm.setAttribute("aria-label","Remove "+it.name+" at "+it.time);
+      rm.onclick = function(){
+        if(it.playing){ audio.pause(); endPlaying(); }
+        if(editing === it) exitEdit();
+        URL.revokeObjectURL(it.url); del(it.id);
+        items = items.filter(function(x){ return x.id !== it.id; });
+        render();
+      };
+      li.append(t,f,tag);
+      if(!it.repeat && it.played && !it.playing){
+        var again = document.createElement("button"); again.textContent = "Reset";
+        again.onclick = function(){ it.played = false; save(it); render(); };
+        li.append(again);
+      }
+      li.append(ed, rm);
+      ul.appendChild(li);
+    });
+  }
+
+  // ---------- load saved schedule ----------
+  (NATIVE ? Promise.resolve(JSON.parse(Android.getItems())) : tx("readonly", function(s){ return s.getAll(); })).then(function(rows){
+    (rows||[]).forEach(function(r){
+      r.url = r.blob ? URL.createObjectURL(r.blob) : ""; r.playing = false; items.push(r);
+    });
+    sortItems(); render();
+  }).catch(function(){});
+
+  var n = new Date(Date.now()+60000);
+  ["hh","mm","ss"].forEach(function(id,k){ var s=$(id), max=k?60:24; for(var i=0;i<max;i++){ var o=document.createElement("option"); o.value=o.textContent=pad(i); s.appendChild(o); } });
+  $("hh").value = pad(n.getHours()); $("mm").value = pad(n.getMinutes()); $("ss").value = "00";
+  render(); tick(); setInterval(tick, 500);
+})();
+</script>
+</body>
+</html>
